@@ -23,7 +23,8 @@ import os
 sys.path.append( os.path.join ( os.path.dirname(__file__),'resources','lib') )
 import markiza
 from epg_sms import get_sms_epg
-import xbmcprovider,xbmcaddon
+import xbmcprovider,xbmcaddon,xbmcgui,xbmcplugin,xbmcutil
+from provider import ResolveException
 import util
 from urllib.parse import urlencode, parse_qsl
 
@@ -72,7 +73,7 @@ __addon__      = xbmcaddon.Addon(id=__scriptid__)
 __language__   = __addon__.getLocalizedString
 
 #import web_pdb; web_pdb.set_trace()
-settings = {'downloads':__addon__.getSetting('downloads'),'quality':__addon__.getSetting('quality'),'epgdays':__addon__.getSetting('epgdays')}
+settings = {'downloads':__addon__.getSetting('downloads'),'quality':__addon__.getSetting('quality'),'epgdays':__addon__.getSetting('epgdays'),'keep-searches':'20'}
 
 
 provider = markiza.markizaContentProvider()
@@ -88,7 +89,12 @@ if len (sys.argv)>1 and 'port' in sys.argv[2][1:]:
         for item in result:
             if item['type']!='video':
                 continue
-            item2=provider.resolve(item)
+            try:
+                item2=provider.resolve(item)
+            except ResolveException as e:
+                # one broken channel must not hide the others
+                util.error('%s: %s' % (item['title'], e))
+                continue
             item['url']=item2[0]['url']
             channels.append(dict(id=item['title'],name=item['title'],logo=item['img'],stream=item2[0]['url']))
         
@@ -104,8 +110,35 @@ if len (sys.argv)>1 and 'port' in sys.argv[2][1:]:
 else:    
     params = util.params()
     class XBMCMarkizaContentProvider(xbmcprovider.XBMCMultiResolverContentProvider):
+        def list(self, items):
+            xbmcprovider.XBMCMultiResolverContentProvider.list(self, items)
+            if self.provider.only_voyo:
+                xbmcgui.Dialog().notification(__scriptname__, __language__(30001), xbmcgui.NOTIFICATION_INFO)
+
+        def do_search(self, what):
+            if what in ('', '#'):
+                what = xbmcgui.Dialog().input(xbmcutil.__lang__(30003)).strip()
+                if not what:
+                    # canceled, do not save it to the search history
+                    xbmcplugin.endOfDirectory(int(sys.argv[1]), False)
+                    return
+            xbmcprovider.XBMCMultiResolverContentProvider.do_search(self, what)
+
         def render_default(self, item):
             self.render_dir(item)
-            
-        
-    XBMCMarkizaContentProvider(provider,settings,__addon__).run(params)
+
+        def play(self, item):
+            stream = self.resolve(item['url'])
+            if not stream:
+                xbmcplugin.setResolvedUrl(int(sys.argv[1]), False, xbmcgui.ListItem())
+                return
+            li = xbmcgui.ListItem(path=stream['url'])
+            li.setMimeType('application/vnd.apple.mpegurl')
+            li.setContentLookup(False)
+            xbmcplugin.setResolvedUrl(int(sys.argv[1]), True, li)
+
+    try:
+        XBMCMarkizaContentProvider(provider,settings,__addon__).run(params)
+    except ResolveException as e:
+        xbmcgui.Dialog().notification(__scriptname__, str(e), xbmcgui.NOTIFICATION_ERROR, 10000)
+        xbmcplugin.endOfDirectory(int(sys.argv[1]), False)
