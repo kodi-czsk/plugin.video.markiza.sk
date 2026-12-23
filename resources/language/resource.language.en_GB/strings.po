@@ -10,6 +10,10 @@ msgctxt "#30000"
 msgid "Select Number of Days for EPG Retrieval"
 msgstr "Select Number of Days for EPG Retrieval"
 
+msgctxt "#30001"
+msgid "Full episodes are available only on Voyo"
+msgstr "Full episodes are available only on Voyo"
+
 msgctxt "#30100"
 msgid "IPTV merge"
 msgstr ""

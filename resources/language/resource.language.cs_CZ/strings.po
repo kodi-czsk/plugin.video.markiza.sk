@@ -10,6 +10,10 @@ msgctxt "#30000"
 msgid "Max. days for EPG"
 msgstr "Vyberte kolik dní EPG se má načítat"
 
+msgctxt "#30001"
+msgid "Full episodes are available only on Voyo"
+msgstr "Celé epizody jsou dostupné jen na Voyo"
+
 msgctxt "#30100"
 msgid "IPTV merge"
-msgid "IPTV merge"
+msgstr "IPTV merge"

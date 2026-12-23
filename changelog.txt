@@ -1,3 +1,13 @@
+[B]1.7.0:[/B]
+- pridane vyhladavanie relacii a videi
+- relacia zobrazi cele epizody, bonusy a ukazky su v samostatnych priecinkoch (len ak v nich nieco je)
+- videa z plateneho Voyo sa nezobrazuju, ak su cele epizody len tam, doplnok na to upozorni
+- Najnovsie epizody ukazuju epizody namiesto relacii
+- nazov relacie, datum a dlzka pri videach
+- zrozumitelne hlasenia pri chybach, aj ked Markiza docasne zablokuje pristup
+- chyba jedneho kanala uz nezhodi cely zoznam pre IPTV Manager
+- zapnute overovanie HTTPS certifikatov
+- EPG pre kanal Klasik (TrMaXXX)
 [B]1.6.0:[/B]
 - pridany kanal Klasik
 [B]1.5.9:[/B]
