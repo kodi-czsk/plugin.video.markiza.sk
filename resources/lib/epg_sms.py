@@ -33,13 +33,20 @@ def fetchUrl(url, headers, opener=None, ref=None):
 now = datetime.datetime.now()
 local_now = now.astimezone()
 TS = " " + str(local_now)[-6:].replace(":", "")
-tz=local_now.tzinfo
-if 'Daylight' in str(tz):
-    timezone='+0200'
-    print('DAYLIGHT',timezone)
-else:
-    timezone='+0100'
-    print('NO DAYLIGHT',timezone)
+
+def last_sunday(year, month):
+    # only for months with 31 days
+    day = datetime.datetime(year, month, 31)
+    return day - datetime.timedelta(days=(day.weekday() + 1) % 7)
+
+def slovak_offset(value):
+    # The schedule uses the Slovak time (YYYYmmddHHMMSS) regardless of the time zone of the device.
+    # The name of the zone depends on the system and the zone database may be missing in Kodi,
+    # so apply the EU rule: from the last Sunday in March 2:00 to the last Sunday in October 3:00
+    when = datetime.datetime(*[int(value[i:j]) for i, j in ((0, 4), (4, 6), (6, 8), (8, 10), (10, 12))])
+    start = last_sunday(when.year, 3) + datetime.timedelta(hours=2)
+    end = last_sunday(when.year, 10) + datetime.timedelta(hours=3)
+    return '+0200' if start <= when < end else '+0100'
 
 def encode(string):
     string = str(unicodedata.normalize('NFKD', string).encode('ascii', 'ignore'), "utf-8")
@@ -156,7 +163,6 @@ class Get_programmes_sms:
 
 
 def get_sms_epg(days=3,days_back=1):
-    global timezone
     channels = []
     programmes = []
     #try:
@@ -185,7 +191,6 @@ def get_sms_epg(days=3,days_back=1):
             for c in channels:
                 print(c)
                 
-            #timezone = xbmc.executeJSONRPC('{"jsonrpc": "2.0", "method": "Settings.GetSettingValue", "params": {"setting": "locale.timezone"}, "id": 1}')            
             for p in programmes:
                 #print(p)
                 #print(p['title'])
@@ -211,9 +216,9 @@ def get_sms_epg(days=3,days_back=1):
 				
 				
                 a=p['start']
-                time_start= a[0:4]+'-'+a[4:6]+'-'+a[6:8]+'T'+a[8:10]+':'+a[10:12]+':'+a[12:14] + '.000'+timezone#Treba doriesit zistenie ci je DST Daylight saving time
+                time_start= a[0:4]+'-'+a[4:6]+'-'+a[6:8]+'T'+a[8:10]+':'+a[10:12]+':'+a[12:14] + '.000'+slovak_offset(a)
                 a=p['stop']
-                time_stop = a[0:4]+'-'+a[4:6]+'-'+a[6:8]+'T'+a[8:10]+':'+a[10:12]+':'+a[12:14] + '.000'+timezone#Treba doriesit zistenie ci je DST Daylight saving time
+                time_stop = a[0:4]+'-'+a[4:6]+'-'+a[6:8]+'T'+a[8:10]+':'+a[10:12]+':'+a[12:14] + '.000'+slovak_offset(a)
                 program={'title':p['title'][0][0],'start':time_start,'stop':time_stop,'description':p['desc'][0][0]}
                 json_programs[channel].append(program)
 
