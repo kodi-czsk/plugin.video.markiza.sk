@@ -5,7 +5,8 @@ frameworku `script.module.stream.resolver`.
 
 ## Funkcie
 
-- živé vysielanie: Markíza, Doma, Dajto, Krimi, Klasik
+- živé vysielanie: Markíza, Doma, Dajto, Krimi, Klasik (s práve vysielanou
+  a ďalšou reláciou)
 - archív relácií a seriálov A-Z, TOP relácie, najnovšie epizódy
 - celé epizódy, bonusy a ukážky v samostatných zoznamoch
 - vyhľadávanie relácií a videí

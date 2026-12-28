@@ -85,10 +85,7 @@ if len (sys.argv)>1 and 'port' in sys.argv[2][1:]:
         params = dict(parse_qsl(paramstring))
         port=int(params['port'])
 
-        result=provider.categories()
-        for item in result:
-            if item['type']!='video':
-                continue
+        for item in provider.channels():
             try:
                 item2=provider.resolve(item)
             except ResolveException as e:

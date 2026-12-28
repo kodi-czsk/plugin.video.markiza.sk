@@ -1,3 +1,5 @@
+[B]1.8.0:[/B]
+- prave vysielana a dalsia relacia pri zivych kanaloch
 [B]1.7.0:[/B]
 - pridane vyhladavanie relacii a videi
 - relacia zobrazi cele epizody, bonusy a ukazky su v samostatnych priecinkoch (len ak v nich nieco je)
