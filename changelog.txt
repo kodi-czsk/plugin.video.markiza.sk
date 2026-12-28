@@ -1,3 +1,7 @@
+[B]1.8.1:[/B]
+- kanaly v IPTV Manageri neprestanu hrat po 5 hodinach
+- oprava EPG pre IPTV Manager v letnom case (bolo posunute o hodinu)
+- chybny kanal v programe uz nezhodi program ostatnych kanalov
 [B]1.8.0:[/B]
 - prave vysielana a dalsia relacia pri zivych kanaloch
 [B]1.7.0:[/B]

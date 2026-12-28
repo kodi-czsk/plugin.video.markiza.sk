@@ -86,14 +86,9 @@ if len (sys.argv)>1 and 'port' in sys.argv[2][1:]:
         port=int(params['port'])
 
         for item in provider.channels():
-            try:
-                item2=provider.resolve(item)
-            except ResolveException as e:
-                # one broken channel must not hide the others
-                util.error('%s: %s' % (item['title'], e))
-                continue
-            item['url']=item2[0]['url']
-            channels.append(dict(id=item['title'],name=item['title'],logo=item['img'],stream=item2[0]['url']))
+            # the address of the stream expires in 5 hours, let the addon resolve it when the channel is played
+            stream='plugin://%s/?play=%s' % (__scriptid__, item['url'].encode('utf-8').hex())
+            channels.append(dict(id=item['title'],name=item['title'],logo=item['img'],stream=stream))
         
         IPTVManager(port,channels).send_channels()
         

@@ -194,8 +194,11 @@ class markizaContentProvider(ContentProvider):
                 # without the previous day the first programme of today would be offered as the next one
                 util.error('markiza.sk: schedule %s is not available' % day)
                 break
-            for url, items in programmes.items():
-                result.setdefault(url, []).extend(items)
+            if day == days[0]:
+                result = programmes
+            else:
+                for url in result:
+                    result[url] = result[url] + programmes.get(url, [])
         return result
 
     @staticmethod
@@ -207,8 +210,16 @@ class markizaContentProvider(ContentProvider):
                 data = resp.read()
                 if resp.headers.get('Content-Encoding') == 'gzip':
                     data = gzip.decompress(data)
-            loaded[day] = {channel['url']: [item for segment in channel['segments'] for item in segment['items']]
-                           for channel in json.loads(data.decode('utf-8'))['channels']}
+            programmes = {}
+            for channel in json.loads(data.decode('utf-8'))['channels']:
+                try:
+                    items = [item for segment in channel['segments'] for item in segment['items']]
+                    if items:
+                        programmes[channel['url']] = items
+                except Exception as e:
+                    # one broken channel must not hide the others
+                    util.error('markiza.sk: unexpected channel in schedule %s: %r' % (day, e))
+            loaded[day] = programmes
         except Exception as e:
             util.error('markiza.sk: schedule %s failed: %r' % (day, e))
 
@@ -217,6 +228,7 @@ class markizaContentProvider(ContentProvider):
         """(title with times, plot) of the current programme, empty strings if unknown"""
         title = ''
         plot = []
+        errors = []
         for programme in programmes:
             try:
                 start, end = [datetime.fromisoformat(programme[key]).astimezone() for key in ('start_at', 'end_at')]
@@ -224,7 +236,7 @@ class markizaContentProvider(ContentProvider):
                                            for key in ('title', 'part', 'description')]
             except Exception as e:
                 # one broken record must not hide the others
-                util.error('markiza.sk: unexpected programme: %r' % e)
+                errors.append(repr(e))
                 continue
             # season or subtitle, sometimes only the same title in capitals
             if name and part and part.lower() != name.lower():
@@ -237,6 +249,8 @@ class markizaContentProvider(ContentProvider):
                 if name and start - now < timedelta(hours=12):
                     plot.insert(0, 'Ďalej: %s %s' % (start.strftime('%H:%M'), name))
                 break
+        if errors:
+            util.error('markiza.sk: %d unexpected programmes, the first one: %s' % (len(errors), errors[0]))
         return title, '\n'.join(text for text in plot if text)
 
     def search(self, keyword):
