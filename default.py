@@ -112,6 +112,14 @@ else:
             if self.provider.only_voyo:
                 xbmcgui.Dialog().notification(__scriptname__, __language__(30001), xbmcgui.NOTIFICATION_INFO)
 
+        def root(self):
+            params = self.params()
+            params.update({'search-list': '#'})
+            xbmcutil.add_dir(xbmcutil.__lang__(30003), params, xbmcutil.icon('search.png'))
+            self.list(self.provider.categories())
+            # Kodi would show programmes which are already over when returning to the cached menu
+            xbmcplugin.endOfDirectory(int(sys.argv[1]), cacheToDisc=False)
+
         def do_search(self, what):
             if what in ('', '#'):
                 what = xbmcgui.Dialog().input(xbmcutil.__lang__(30003)).strip()

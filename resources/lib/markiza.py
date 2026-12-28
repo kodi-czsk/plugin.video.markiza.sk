@@ -25,6 +25,8 @@ import html
 import http.client
 import json
 import re
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -171,26 +173,44 @@ class markizaContentProvider(ContentProvider):
 
         The schedule is optional, the menu must work without it.
         """
-        result = {}
         # The broadcast day starts between 5 and 7 am, until then the programme belongs to the previous day.
         # Use the Slovak time, not the local one (CET is enough, the summer time does not matter here).
         cet = now.astimezone(timezone(timedelta(hours=1)))
         days = [cet.date() - timedelta(days=1)] if cet.hour < 8 else []
-        for day in days + [cet.date()]:
-            try:
-                req = urllib.request.Request(SCHEDULE_URL % day, headers={
-                    'User-Agent': USER_AGENT, 'Referer': BASE_URL, 'Accept-Encoding': 'gzip'})
-                with urllib.request.urlopen(req, timeout=SCHEDULE_TIMEOUT) as resp:
-                    data = resp.read()
-                    if resp.headers.get('Content-Encoding') == 'gzip':
-                        data = gzip.decompress(data)
-                for channel in json.loads(data.decode('utf-8'))['channels']:
-                    programmes = result.setdefault(channel['url'], [])
-                    for segment in channel['segments']:
-                        programmes.extend(segment['items'])
-            except Exception as e:
-                util.error('markiza.sk: schedule %s failed: %r' % (day, e))
+        days.append(cet.date())
+        # The timeout of urlopen applies to every IP address of the server separately,
+        # only a thread which can be left behind limits the whole download.
+        loaded = {}
+        threads = [threading.Thread(target=self._load_schedule, args=(day, loaded), daemon=True) for day in days]
+        deadline = time.monotonic() + SCHEDULE_TIMEOUT
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(max(0, deadline - time.monotonic()))
+        result = {}
+        for day in days:
+            programmes = loaded.get(day)
+            if programmes is None:
+                # without the previous day the first programme of today would be offered as the next one
+                util.error('markiza.sk: schedule %s is not available' % day)
+                break
+            for url, items in programmes.items():
+                result.setdefault(url, []).extend(items)
         return result
+
+    @staticmethod
+    def _load_schedule(day, loaded):
+        try:
+            req = urllib.request.Request(SCHEDULE_URL % day, headers={
+                'User-Agent': USER_AGENT, 'Referer': BASE_URL, 'Accept-Encoding': 'gzip'})
+            with urllib.request.urlopen(req, timeout=SCHEDULE_TIMEOUT) as resp:
+                data = resp.read()
+                if resp.headers.get('Content-Encoding') == 'gzip':
+                    data = gzip.decompress(data)
+            loaded[day] = {channel['url']: [item for segment in channel['segments'] for item in segment['items']]
+                           for channel in json.loads(data.decode('utf-8'))['channels']}
+        except Exception as e:
+            util.error('markiza.sk: schedule %s failed: %r' % (day, e))
 
     @staticmethod
     def _now_and_next(programmes, now):
