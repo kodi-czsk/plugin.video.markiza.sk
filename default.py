@@ -85,10 +85,7 @@ if len (sys.argv)>1 and 'port' in sys.argv[2][1:]:
         params = dict(parse_qsl(paramstring))
         port=int(params['port'])
 
-        result=provider.categories()
-        for item in result:
-            if item['type']!='video':
-                continue
+        for item in provider.channels():
             try:
                 item2=provider.resolve(item)
             except ResolveException as e:
@@ -114,6 +111,14 @@ else:
             xbmcprovider.XBMCMultiResolverContentProvider.list(self, items)
             if self.provider.only_voyo:
                 xbmcgui.Dialog().notification(__scriptname__, __language__(30001), xbmcgui.NOTIFICATION_INFO)
+
+        def root(self):
+            params = self.params()
+            params.update({'search-list': '#'})
+            xbmcutil.add_dir(xbmcutil.__lang__(30003), params, xbmcutil.icon('search.png'))
+            self.list(self.provider.categories())
+            # Kodi would show programmes which are already over when returning to the cached menu
+            xbmcplugin.endOfDirectory(int(sys.argv[1]), cacheToDisc=False)
 
         def do_search(self, what):
             if what in ('', '#'):

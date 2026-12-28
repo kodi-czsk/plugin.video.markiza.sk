@@ -20,15 +20,19 @@
 # *
 # */
 
+import gzip
 import html
 import http.client
 import json
 import re
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from http import cookiejar
 
 import util
@@ -44,9 +48,12 @@ BONUSES = '/videa/bonusy'
 TRAILERS = '/videa/ukazky'
 SEARCH_URL = BASE_URL + 'api/v1/ela/search'
 SEARCH_CONTENT_ID = '136818'
+SCHEDULE_URL = BASE_URL + 'api/v1/program/epg/648?day=%s'
 
 USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0'
 TIMEOUT = 15
+# the schedule is only an extra information, do not wait for it too long
+SCHEDULE_TIMEOUT = 5
 # the web shows only 6 videos per page
 WEB_PAGES = 4
 # newest episodes are often available only on Voyo, how many times to look further
@@ -138,6 +145,20 @@ class markizaContentProvider(ContentProvider):
             self.dir_item('TOP relácie', TOP_URL),
             self.dir_item('Najnovšie epizódy', BASE_URL.rstrip('/') + EPISODES),
         ]
+        channels = self.channels()
+        now = datetime.now().astimezone()
+        schedule = self._schedule(now)
+        for item in channels:
+            title, plot = self._now_and_next(schedule.get(item['url'], []), now)
+            if title:
+                item['title'] += ':  ' + title
+            if plot:
+                item['plot'] = plot
+        return result + channels
+
+    def channels(self):
+        """live channels without the schedule, IPTV Manager uses the titles as channel ids"""
+        result = []
         for title, path, img in CHANNELS:
             item = self.video_item()
             # epg_sms.py uses the same titles
@@ -146,6 +167,77 @@ class markizaContentProvider(ContentProvider):
             item['img'] = img
             result.append(item)
         return result
+
+    def _schedule(self, now):
+        """{channel url: programmes sorted by start}, {} if the schedule is not available
+
+        The schedule is optional, the menu must work without it.
+        """
+        # The broadcast day starts between 5 and 7 am, until then the programme belongs to the previous day.
+        # Use the Slovak time, not the local one (CET is enough, the summer time does not matter here).
+        cet = now.astimezone(timezone(timedelta(hours=1)))
+        days = [cet.date() - timedelta(days=1)] if cet.hour < 8 else []
+        days.append(cet.date())
+        # The timeout of urlopen applies to every IP address of the server separately,
+        # only a thread which can be left behind limits the whole download.
+        loaded = {}
+        threads = [threading.Thread(target=self._load_schedule, args=(day, loaded), daemon=True) for day in days]
+        deadline = time.monotonic() + SCHEDULE_TIMEOUT
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(max(0, deadline - time.monotonic()))
+        result = {}
+        for day in days:
+            programmes = loaded.get(day)
+            if programmes is None:
+                # without the previous day the first programme of today would be offered as the next one
+                util.error('markiza.sk: schedule %s is not available' % day)
+                break
+            for url, items in programmes.items():
+                result.setdefault(url, []).extend(items)
+        return result
+
+    @staticmethod
+    def _load_schedule(day, loaded):
+        try:
+            req = urllib.request.Request(SCHEDULE_URL % day, headers={
+                'User-Agent': USER_AGENT, 'Referer': BASE_URL, 'Accept-Encoding': 'gzip'})
+            with urllib.request.urlopen(req, timeout=SCHEDULE_TIMEOUT) as resp:
+                data = resp.read()
+                if resp.headers.get('Content-Encoding') == 'gzip':
+                    data = gzip.decompress(data)
+            loaded[day] = {channel['url']: [item for segment in channel['segments'] for item in segment['items']]
+                           for channel in json.loads(data.decode('utf-8'))['channels']}
+        except Exception as e:
+            util.error('markiza.sk: schedule %s failed: %r' % (day, e))
+
+    @staticmethod
+    def _now_and_next(programmes, now):
+        """(title with times, plot) of the current programme, empty strings if unknown"""
+        title = ''
+        plot = []
+        for programme in programmes:
+            try:
+                start, end = [datetime.fromisoformat(programme[key]).astimezone() for key in ('start_at', 'end_at')]
+                name, part, description = [str(programme.get(key) or '').strip()
+                                           for key in ('title', 'part', 'description')]
+            except Exception as e:
+                # one broken record must not hide the others
+                util.error('markiza.sk: unexpected programme: %r' % e)
+                continue
+            # season or subtitle, sometimes only the same title in capitals
+            if name and part and part.lower() != name.lower():
+                name += part if part.startswith(':') else ' ' + part
+            if start <= now < end:
+                title = '%s (%s - %s)' % (name, start.strftime('%H:%M'), end.strftime('%H:%M')) if name else ''
+                plot = [description]
+            elif start > now:
+                # a hole in the schedule would offer a programme from the next day
+                if name and start - now < timedelta(hours=12):
+                    plot.insert(0, 'Ďalej: %s %s' % (start.strftime('%H:%M'), name))
+                break
+        return title, '\n'.join(text for text in plot if text)
 
     def search(self, keyword):
         keyword = keyword.strip()
